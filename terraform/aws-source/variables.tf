@@ -53,7 +53,7 @@ variable "odbc_sha256" {
 }
 
 variable "allow_db_setup" {
-  description = "Lets the Windows VM read the database administrator login for first-time setup. Set to false after SETUP COMPLETE."
+  description = "Lets the Windows VM read the database administrator login for first-time setup. True only for the first build; false removes that access."
   type        = bool
-  default     = true
+  default     = false
 }

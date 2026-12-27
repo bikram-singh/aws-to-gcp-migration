@@ -24,6 +24,10 @@ on:
         description: "Only for destroy: type the stack name"
         type: string
         required: false
+      first_build:
+        description: "Tick only when building aws-source from nothing (lets Windows set up the database)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -71,6 +75,7 @@ jobs:
       ACTION: ${{ inputs.action }}
       TF_VAR_project_id: aws-to-gcp-mig
       TF_VAR_allowed_cidr: ${{ secrets.MY_IP }}/32
+      TF_VAR_allow_db_setup: ${{ inputs.first_build }}
     defaults:
       run:
         shell: bash
