@@ -1,0 +1,72 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Lets one Google Cloud service account copy EC2 servers with Migrate to Virtual Machines, with short-lived logins only. No access keys are created.
+
+Parameters:
+  GoogleServiceAccountId:
+    Type: String
+    AllowedPattern: "^[0-9]{15,25}$"
+    ConstraintDescription: Use the number printed by "bash bootstrap/m2vm-aws.sh setup"
+    Description: The number printed by "bash bootstrap/m2vm-aws.sh setup"
+  Audience:
+    Type: String
+    Default: aws-m2vm-migration
+    Description: Keep the default. It must match the script.
+
+Resources:
+  MigrationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: gcp-m2vm-migration
+      Description: Used by Google Cloud Migrate to Virtual Machines to copy EC2 servers
+      MaxSessionDuration: 43200
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            # Google is built in to AWS. Do not add an identity provider for accounts.google.com.
+            Principal:
+              Federated: accounts.google.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                "accounts.google.com:aud": !Ref GoogleServiceAccountId
+                "accounts.google.com:sub": !Ref GoogleServiceAccountId
+                "accounts.google.com:oaud": !Ref Audience
+      Policies:
+        - PolicyName: copy-servers
+          PolicyDocument:
+            Version: "2012-10-17"
+            # The permissions Google documents for an AWS source, limited to one region.
+            Statement:
+              - Sid: ReadServersAndMakeSnapshots
+                Effect: Allow
+                Action:
+                  - ec2:DescribeInstances
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeInstanceTypes
+                  - ec2:DescribeSnapshots
+                  - ec2:CreateTags
+                  - ec2:CreateSnapshots
+                  - ec2:StopInstances
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "aws:RequestedRegion": ap-south-1
+              - Sid: ReadAndDeleteItsOwnSnapshots
+                Effect: Allow
+                Action:
+                  - ebs:ListSnapshotBlocks
+                  - ebs:ListChangedBlocks
+                  - ebs:GetSnapshotBlock
+                  - ec2:DeleteSnapshot
+                  - ec2:DeleteTags
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/m2vm-resource": snapshot
+                    "aws:RequestedRegion": ap-south-1
+
+Outputs:
+  RoleArn:
+    Description: The role the script uses
+    Value: !GetAtt MigrationRole.Arn
