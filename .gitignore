@@ -13,3 +13,4 @@ credentials*.json
 ~$*
 SS.docx
 .vscode/
+*.docx
