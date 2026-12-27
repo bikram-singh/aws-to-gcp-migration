@@ -45,8 +45,8 @@ jobs:
       matrix:
         stack: [gcp-landing-zone, aws-source]
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "~> 1.9"
           terraform_wrapper: false
@@ -76,7 +76,7 @@ jobs:
         shell: bash
         working-directory: terraform/${{ inputs.stack }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Check the inputs
         env:
@@ -93,12 +93,12 @@ jobs:
           fi
           if [ "$ACTION" = destroy ] && [ "$CONFIRM" != "$STACK" ]; then stop "To destroy, type $STACK in the confirm box"; fi
 
-      - uses: google-github-actions/auth@v2
+      - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: projects/${{ secrets.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/github-oidc
           service_account: tf-${{ inputs.action == 'plan' && 'plan' || 'apply' }}@aws-to-gcp-mig.iam.gserviceaccount.com
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         if: inputs.stack == 'aws-source'
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/aws-to-gcp-${{ inputs.action == 'plan' && 'plan' || 'apply' }}
@@ -106,7 +106,7 @@ jobs:
           role-duration-seconds: 3600
           mask-aws-account-id: true
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "~> 1.9"
           terraform_wrapper: false

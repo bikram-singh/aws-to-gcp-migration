@@ -49,6 +49,20 @@ if ! gcloud storage buckets describe "gs://${BUCKET}" >/dev/null 2>&1; then
 fi
 gcloud storage buckets update "gs://${BUCKET}" --versioning >/dev/null
 
+# Terraform writes an empty state file the first time it uses a new state location. The plan identity
+# is read-only and cannot do that, so the empty files are created here. Existing state is never replaced.
+for stack in gcp-landing-zone aws-source; do
+  state="gs://${BUCKET}/${stack}/default.tfstate"
+  if gcloud storage objects describe "$state" >/dev/null 2>&1; then
+    echo "    state for ${stack}: already there"
+  else
+    printf '{"version":4,"terraform_version":"1.9.0","serial":1,"lineage":"%s","outputs":{},"resources":[],"check_results":null}\n' \
+      "$(cat /proc/sys/kernel/random/uuid)" > /tmp/empty.tfstate
+    retry gcloud storage cp /tmp/empty.tfstate "$state" --if-generation-match=0 --content-type=application/json --quiet
+    echo "    state for ${stack}: created"
+  fi
+done
+
 echo "3/6 Terraform identities"
 for sa in plan apply; do
   if ! gcloud iam service-accounts describe "tf-${sa}@${PROJECT_ID}.iam.gserviceaccount.com" >/dev/null 2>&1; then
