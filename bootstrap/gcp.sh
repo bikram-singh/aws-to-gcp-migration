@@ -64,7 +64,7 @@ gcloud storage buckets update "gs://${BUCKET}" --versioning >/dev/null
 
 # Terraform writes an empty state file the first time it uses a new state location. The plan identity
 # is read-only and cannot do that, so the empty files are created here. Existing state is never replaced.
-for stack in gcp-landing-zone aws-source; do
+for stack in gcp-landing-zone aws-source aws-vpn; do
   state="gs://${BUCKET}/${stack}/default.tfstate"
   if gcloud storage objects describe "$state" >/dev/null 2>&1; then
     echo "    state for ${stack}: already there"

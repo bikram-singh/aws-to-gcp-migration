@@ -87,6 +87,8 @@ bootstrap/gcp.sh             One-time keyless setup for Google Cloud
 bootstrap/aws-github-oidc.yaml   One-time keyless setup for AWS (CloudFormation)
 terraform/gcp-landing-zone/  Google Cloud network, firewall, identities and DNS
 terraform/aws-source/        The source environment on AWS
+terraform/aws-vpn/           HA VPN between the two clouds
+bootstrap/check-vpn.sh       Checks the tunnels, routes and database path
 .github/workflows/           Plan, apply and destroy from GitHub Actions
 ```
 
@@ -108,7 +110,7 @@ To use this in your own accounts, change the project ID, repository name and own
 
 ## Clean up
 
-Run the same workflow with `destroy` and type the stack name to confirm. The AWS servers, database and VPN are billed by the hour, so destroy them after each session.
+Run the same workflow with `destroy` and type the stack name to confirm. Destroy `aws-vpn` before `aws-source`. The AWS servers, database and VPN are billed by the hour, so destroy them after each session.
 
 ## Author
 
