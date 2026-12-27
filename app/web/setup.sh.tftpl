@@ -1,0 +1,62 @@
+#!/bin/bash
+# Web tier setup: Nginx serves the page and passes /api to the Windows app tier.
+# The app tier is found by private DNS name, so the same VM works on AWS and on Google Cloud.
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive
+for _ in $(seq 1 10); do apt-get update && apt-get install -y nginx && break; sleep 15; done
+
+install -d /var/www/orders
+base64 -d > /var/www/orders/index.html <<'PAGE'
+${index_b64}
+PAGE
+
+cat > /usr/local/bin/web-info.sh <<'INFO'
+#!/bin/bash
+vendor=$(cat /sys/class/dmi/id/sys_vendor)
+case "$vendor" in *Amazon*) cloud="AWS";; *Google*) cloud="Google Cloud";; *) cloud="Unknown";; esac
+printf '{"cloud":"%s","host":"%s"}\n' "$cloud" "$(hostname)" > /var/www/orders/web-info.json
+INFO
+chmod 755 /usr/local/bin/web-info.sh
+
+cat > /etc/systemd/system/web-info.service <<'UNIT'
+[Unit]
+Description=Record which cloud this VM runs on
+Before=nginx.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/web-info.sh
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat > /etc/nginx/sites-available/orders <<'NGINX'
+server {
+    listen 80 default_server;
+    root /var/www/orders;
+    server_tokens off;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    client_max_body_size 16k;
+
+    # The local resolver is asked again every 10 seconds, so a DNS change is picked up without a restart.
+    resolver 127.0.0.53 valid=10s ipv6=off;
+    set $app_host app.${internal_zone};
+
+    location / { try_files $uri $uri/ =404; }
+    location ~ ^/api/(status|orders|products)$ {
+        proxy_pass http://$app_host/api.ashx?op=$1;
+        proxy_set_header Host $app_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 30s;
+    }
+    location = /healthz { default_type text/plain; return 200 "ok\n"; }
+}
+NGINX
+rm -f /etc/nginx/sites-enabled/default
+ln -sf /etc/nginx/sites-available/orders /etc/nginx/sites-enabled/orders
+systemctl daemon-reload
+systemctl enable --now web-info.service
+nginx -t
+systemctl enable nginx
+systemctl restart nginx

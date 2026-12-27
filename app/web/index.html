@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orders demo</title>
+<style>
+:root{--ink:#1d2733;--soft:#5b6876;--line:#d9e0e7;--bg:#f4f6f8;--aws:#b45309;--gcp:#1a5fd0}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:960px;margin:0 auto;padding:32px 20px 56px}
+h1{margin:0;font-size:28px}
+h2{font-size:18px;margin:32px 0 12px}
+p.lead{margin:4px 0 24px;color:var(--soft)}
+.tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.tier{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px}
+.tier span{color:var(--soft);font-size:14px}
+.tier strong{display:block;font-size:20px;margin:4px 0}
+.aws strong{color:var(--aws)}.gcp strong{color:var(--gcp)}
+form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+label{font-size:14px;color:var(--soft);display:grid;gap:4px}
+input,select,button{font:inherit;padding:8px 10px;border:1px solid #aab5c0;border-radius:6px;background:#fff;color:var(--ink)}
+input[type=number]{width:90px}
+button{background:var(--ink);border-color:var(--ink);color:#fff;cursor:pointer}
+#msg{min-height:24px;margin:8px 0 0}
+.wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:9px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:14px;color:var(--soft);font-weight:600}
+tr:last-child td{border-bottom:0}
+@media(max-width:700px){.tiers{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Orders demo</h1>
+<p class="lead">Each box shows where that tier is running right now.</p>
+<div class="tiers">
+<div class="tier" id="web"><span>Web tier</span><strong>Checking</strong><span class="d">&nbsp;</span></div>
+<div class="tier" id="app"><span>App tier</span><strong>Checking</strong><span class="d">&nbsp;</span></div>
+<div class="tier" id="db"><span>Database</span><strong>Checking</strong><span class="d">&nbsp;</span></div>
+</div>
+<h2>Place an order</h2>
+<form id="f">
+<label>Customer<input name="customer" required maxlength="60"></label>
+<label>Product<select name="product_id" id="products"></select></label>
+<label>Quantity<input name="quantity" type="number" min="1" max="100" value="1" required></label>
+<button>Place order</button>
+</form>
+<p id="msg" role="status"></p>
+<h2>Latest orders <span id="count"></span></h2>
+<div class="wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Product</th><th>Quantity</th><th>Written by</th><th>Time (IST)</th></tr></thead><tbody id="rows"></tbody></table></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+async function get(u,o){const r=await fetch(u,o);const j=await r.json().catch(()=>({error:"No answer from the app tier"}));if(!r.ok)throw Error(j.error||"Request failed");return j}
+function tier(id,cloud,detail){const e=$(id);e.className="tier "+(/AWS/.test(cloud)?"aws":/Google/.test(cloud)?"gcp":"");e.querySelector("strong").textContent=cloud;e.querySelector(".d").textContent=detail}
+async function load(){
+ try{const w=await get("/web-info.json");tier("web",w.cloud,w.host+", Nginx on Ubuntu")}catch(e){tier("web","Not available","")}
+ try{const s=await get("/api/status");tier("app",s.app_cloud,s.app_host+", "+s.app_os);tier("db",s.db_cloud,"PostgreSQL "+s.db_version);$("count").textContent="("+s.orders+" in total)";
+  const rows=await get("/api/orders");$("rows").replaceChildren(...rows.map(o=>{const tr=document.createElement("tr");for(const v of [o.order_id,o.customer,o.product,o.quantity,o.served_by,o.created]){const td=document.createElement("td");td.textContent=v;tr.append(td)}return tr}))
+ }catch(e){tier("app","Not available",e.message);tier("db","Not available","")}
+}
+async function products(){try{for(const p of await get("/api/products"))$("products").add(new Option(p.name+" (₹"+p.price_inr+")",p.product_id))}catch(e){}}
+$("f").onsubmit=async e=>{e.preventDefault();try{const r=await get("/api/orders",{method:"POST",body:new URLSearchParams(new FormData(e.target))});$("msg").textContent="Order "+r.order_id+" saved.";load()}catch(x){$("msg").textContent=x.message}};
+products();load();
+</script>
+</body>
+</html>

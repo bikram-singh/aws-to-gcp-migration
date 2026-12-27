@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# One-time Google Cloud setup so GitHub Actions can run Terraform with no stored keys.
+# Creates: a private state bucket, a read-only "plan" identity, a write "apply" identity,
+# a Workload Identity pool that trusts one GitHub repository only, and a budget alert.
+# Safe to run again. Run it in Google Cloud Shell.
+#
+# Usage: bash bootstrap/gcp.sh <project-id> [monthly budget in the billing currency]
+
+set -euo pipefail
+
+PROJECT_ID="${1:?Usage: bash bootstrap/gcp.sh <project-id> [monthly-budget]}"
+BUDGET="${2:-2000}"
+REGION="asia-south1"
+GITHUB_REPO="bikram-singh/aws-to-gcp-migration"
+GITHUB_OWNER_ID="144786290" # permanent number of the GitHub account, so a renamed or re-created account is not trusted
+ENVIRONMENT="lab-apply"
+POOL="github"
+PROVIDER="github-oidc"
+BUCKET="${PROJECT_ID}-tfstate"
+PLAN_SA="tf-plan@${PROJECT_ID}.iam.gserviceaccount.com"
+APPLY_SA="tf-apply@${PROJECT_ID}.iam.gserviceaccount.com"
+
+case "$PROJECT_ID" in
+  *agentops*) echo "Stopped: this looks like an AgentOps project."; exit 1 ;;
+esac
+
+export CLOUDSDK_CORE_PROJECT="$PROJECT_ID"
+PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
+
+# New service accounts take a few seconds to be visible everywhere, so IAM calls are retried.
+retry() {
+  local n
+  for n in 1 2 3 4 5 6; do
+    if "$@" >/dev/null 2>/tmp/bootstrap.err; then return 0; fi
+    [ "$n" -lt 6 ] && sleep 10
+  done
+  cat /tmp/bootstrap.err
+  return 1
+}
+
+echo "1/6 APIs"
+gcloud services enable compute.googleapis.com dns.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
+  sts.googleapis.com cloudresourcemanager.googleapis.com serviceusage.googleapis.com storage.googleapis.com \
+  logging.googleapis.com monitoring.googleapis.com iap.googleapis.com billingbudgets.googleapis.com
+
+echo "2/6 State bucket"
+if ! gcloud storage buckets describe "gs://${BUCKET}" >/dev/null 2>&1; then
+  gcloud storage buckets create "gs://${BUCKET}" --location="$REGION" --uniform-bucket-level-access --public-access-prevention
+fi
+gcloud storage buckets update "gs://${BUCKET}" --versioning >/dev/null
+
+echo "3/6 Terraform identities"
+for sa in plan apply; do
+  if ! gcloud iam service-accounts describe "tf-${sa}@${PROJECT_ID}.iam.gserviceaccount.com" >/dev/null 2>&1; then
+    gcloud iam service-accounts create "tf-${sa}" --display-name="Terraform ${sa} (GitHub Actions)"
+  fi
+done
+
+retry gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:${PLAN_SA}" --role=roles/viewer --condition=None --quiet
+for role in roles/compute.networkAdmin roles/compute.securityAdmin roles/dns.admin roles/iam.serviceAccountAdmin; do
+  retry gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:${APPLY_SA}" --role="$role" --condition=None --quiet
+done
+
+# The apply identity can change project access only for these two harmless roles, so it cannot make itself Owner.
+cat > /tmp/iam-condition.yaml <<'YAML'
+title: only-logging-and-metrics
+description: Can grant or remove only the log writer and metric writer roles
+expression: api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/logging.logWriter', 'roles/monitoring.metricWriter'])
+YAML
+retry gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:${APPLY_SA}" \
+  --role=roles/resourcemanager.projectIamAdmin --condition-from-file=/tmp/iam-condition.yaml --quiet
+
+retry gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" --member="serviceAccount:${PLAN_SA}" --role=roles/storage.objectViewer
+retry gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" --member="serviceAccount:${APPLY_SA}" --role=roles/storage.objectAdmin
+
+echo "4/6 Workload Identity Federation for GitHub"
+if ! gcloud iam workload-identity-pools describe "$POOL" --location=global >/dev/null 2>&1; then
+  gcloud iam workload-identity-pools create "$POOL" --location=global --display-name="GitHub Actions"
+fi
+action=create-oidc
+extra=(--issuer-uri="https://token.actions.githubusercontent.com")
+if gcloud iam workload-identity-pools providers describe "$PROVIDER" --location=global --workload-identity-pool="$POOL" >/dev/null 2>&1; then
+  action=update-oidc
+  extra=()
+fi
+retry gcloud iam workload-identity-pools providers "$action" "$PROVIDER" --location=global --workload-identity-pool="$POOL" "${extra[@]}" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.environment=assertion.environment" \
+  --attribute-condition="assertion.repository=='${GITHUB_REPO}' && assertion.repository_owner_id=='${GITHUB_OWNER_ID}'"
+
+echo "5/6 Who can use each identity"
+pool_path="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${POOL}"
+retry gcloud iam service-accounts add-iam-policy-binding "$PLAN_SA" --role=roles/iam.workloadIdentityUser \
+  --member="${pool_path}/attribute.repository/${GITHUB_REPO}"
+retry gcloud iam service-accounts add-iam-policy-binding "$APPLY_SA" --role=roles/iam.workloadIdentityUser \
+  --member="${pool_path}/attribute.environment/${ENVIRONMENT}"
+
+echo "6/6 Budget alert"
+billing="$(gcloud billing projects describe "$PROJECT_ID" --format='value(billingAccountName.basename())')"
+if gcloud billing budgets list --billing-account="$billing" --format='value(displayName)' 2>/dev/null | grep -qx "$PROJECT_ID"; then
+  echo "    already there"
+elif gcloud billing budgets create --billing-account="$billing" --display-name="$PROJECT_ID" --budget-amount="$BUDGET" \
+  --filter-projects="projects/${PROJECT_ID}" --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0 >/dev/null 2>/tmp/bootstrap.err; then
+  echo "    created: emails at 50%, 90% and 100% of ${BUDGET}"
+else
+  echo "    not created (the rest is fine). Reason:"
+  cat /tmp/bootstrap.err
+fi
+
+echo
+echo "BOOTSTRAP COMPLETE"
+echo "Add this GitHub secret:  GCP_PROJECT_NUMBER = ${PROJECT_NUMBER}"

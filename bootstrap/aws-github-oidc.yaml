@@ -1,0 +1,133 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Lets GitHub Actions in one repository use this AWS account with short-lived logins. No access keys are created.
+
+Parameters:
+  CreateGitHubProvider:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+    Description: Choose false if IAM, Identity providers already lists token.actions.githubusercontent.com. Otherwise choose true.
+  GitHubOwner:
+    Type: String
+    Default: bikram-singh
+  GitHubOwnerId:
+    Type: String
+    Default: "144786290"
+  GitHubRepo:
+    Type: String
+    Default: aws-to-gcp-migration
+
+Conditions:
+  NewProvider: !Equals [!Ref CreateGitHubProvider, "true"]
+
+Resources:
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: NewProvider
+    # The account can hold only one provider for GitHub, so other projects may use it later.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  PlanRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: aws-to-gcp-plan
+      Description: Read-only Terraform plans from GitHub Actions
+      MaxSessionDuration: 3600
+      ManagedPolicyArns: ["arn:aws:iam::aws:policy/ReadOnlyAccess"]
+      Policies:
+        - PolicyName: no-secret-values
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Deny
+                Action: ["secretsmanager:GetSecretValue", "s3:GetObject"]
+                Resource: "*"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+              StringLike:
+                "token.actions.githubusercontent.com:sub":
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepo}:ref:refs/heads/main"
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepo}:pull_request"
+                  - !Sub "repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepo}@*:ref:refs/heads/main"
+                  - !Sub "repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepo}@*:pull_request"
+
+  ApplyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: aws-to-gcp-apply
+      Description: Builds and destroys the migration source lab from the lab-apply environment
+      MaxSessionDuration: 7200
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+              StringLike:
+                "token.actions.githubusercontent.com:sub":
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepo}:environment:lab-apply"
+                  - !Sub "repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepo}@*:environment:lab-apply"
+      Policies:
+        - PolicyName: build-the-lab
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: LabServicesInOneRegion
+                Effect: Allow
+                Action: ["ec2:*", "rds:*", "secretsmanager:*", "ssm:GetParameter", "ssm:GetParameters", "kms:DescribeKey", "kms:CreateGrant", "kms:ListAliases", "kms:Encrypt", "kms:Decrypt", "kms:ReEncrypt*", "kms:GenerateDataKey*"]
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "aws:RequestedRegion": ap-south-1
+              - Sid: PrivateDns
+                Effect: Allow
+                Action: ["route53:*"]
+                Resource: "*"
+              - Sid: OnlyTheLabRoles
+                Effect: Allow
+                Action: ["iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:TagRole", "iam:UntagRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole", "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy", "iam:CreateInstanceProfile", "iam:DeleteInstanceProfile", "iam:GetInstanceProfile", "iam:TagInstanceProfile", "iam:UntagInstanceProfile", "iam:AddRoleToInstanceProfile", "iam:RemoveRoleFromInstanceProfile"]
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/src-vm-*"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:instance-profile/src-vm-*"
+              - Sid: AttachSessionManagerOnly
+                Effect: Allow
+                Action: ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
+                Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/src-vm-*"
+                Condition:
+                  ArnEquals:
+                    "iam:PolicyARN": "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+              - Sid: PassToEc2Only
+                Effect: Allow
+                Action: "iam:PassRole"
+                Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/src-vm-*"
+                Condition:
+                  StringEquals:
+                    "iam:PassedToService": ec2.amazonaws.com
+              - Sid: ServiceRoles
+                Effect: Allow
+                Action: "iam:CreateServiceLinkedRole"
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "iam:AWSServiceName": ["rds.amazonaws.com"]
+
+Outputs:
+  AccountId:
+    Description: GitHub secret AWS_ACCOUNT_ID
+    Value: !Ref AWS::AccountId
