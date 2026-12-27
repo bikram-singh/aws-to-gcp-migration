@@ -53,7 +53,7 @@ flowchart LR
 - [x] **1. Landing zone:** VPC, subnets, firewall, VM identities, private DNS
 - [x] **2. AWS source:** the application running on AWS
 - [x] **3. Discover and assess:** Migration Center
-- [ ] **4. Replicate the VMs:** and run a test clone
+- [x] **4. Replicate the VMs:** and run a test clone
 - [ ] **5. Connect the clouds:** HA VPN with BGP
 - [ ] **6. Replicate the database:** continuous replication to Cloud SQL
 - [ ] **7. Cut over:** database, VMs, then DNS
