@@ -43,6 +43,19 @@ gcloud services enable compute.googleapis.com dns.googleapis.com iam.googleapis.
   sts.googleapis.com cloudresourcemanager.googleapis.com serviceusage.googleapis.com storage.googleapis.com \
   logging.googleapis.com monitoring.googleapis.com iap.googleapis.com billingbudgets.googleapis.com
 
+# Google adds a "default" network that allows SSH and RDP from the whole internet. Remove it if nothing uses it.
+if gcloud compute networks describe default >/dev/null 2>&1; then
+  if [ -z "$(gcloud compute instances list --format='value(name)')" ]; then
+    for rule in $(gcloud compute firewall-rules list --filter="network~/default$" --format='value(name)'); do
+      gcloud compute firewall-rules delete "$rule" --quiet >/dev/null 2>&1
+    done
+    gcloud compute networks delete default --quiet >/dev/null 2>&1
+    echo "    removed the open default network"
+  else
+    echo "    kept the default network, because this project has VMs"
+  fi
+fi
+
 echo "2/6 State bucket"
 if ! gcloud storage buckets describe "gs://${BUCKET}" >/dev/null 2>&1; then
   gcloud storage buckets create "gs://${BUCKET}" --location="$REGION" --uniform-bucket-level-access --public-access-prevention

@@ -50,7 +50,7 @@ flowchart LR
 
 ## Progress
 
-- [ ] **1. Landing zone:** VPC, subnets, firewall, VM identities, private DNS
+- [x] **1. Landing zone:** VPC, subnets, firewall, VM identities, private DNS
 - [ ] **2. AWS source:** the application running on AWS
 - [ ] **3. Discover and assess:** Migration Center
 - [ ] **4. Replicate the VMs:** and run a test clone
