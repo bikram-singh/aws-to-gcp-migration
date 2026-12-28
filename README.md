@@ -2,7 +2,7 @@
 
 # 🚚 AWS to GCP Migration
 
-### A Live Three-Tier App Moved from AWS to Google Cloud with Google's Own Migration Services
+### A Live 3-Tier App Moved from AWS to Google Cloud with Google's Own Migration Services
 
 ### Migration Center · Migrate to Virtual Machines · Database Migration Service · HA VPN with BGP · Terraform · Keyless CI/CD
 
@@ -26,8 +26,6 @@
 
 *A small orders application ran on AWS: a Linux web server, a Windows app server and a managed PostgreSQL database. This project moved all three to Google Cloud the way an enterprise would: discover, assess, replicate, test, cut over, validate, rehearse a rollback and decommission. Everything ran on real infrastructure in both clouds, and every step has a screenshot.*
 
-> **Everything was destroyed after the demo.** This is a hands-on lab, not a client project. The repository keeps the code and the evidence.
-
 ---
 
 ## 📋 Table of Contents
@@ -46,11 +44,9 @@
 - [⚡ How to Get Close to Zero Downtime](#-how-to-get-close-to-zero-downtime)
 - [🔁 CI/CD: Keyless on Both Clouds](#-cicd-keyless-on-both-clouds)
 - [🔐 Security](#-security)
-- [🧠 What I Found Along the Way](#-what-i-found-along-the-way)
 - [💰 Cost](#-cost)
 - [🚀 Reproduce It](#-reproduce-it)
 - [🧹 Clean Up](#-clean-up)
-- [🚧 Known Limitations](#-known-limitations)
 - [📖 Glossary](#-glossary)
 - [📸 Screenshots](#-screenshots)
 - [📁 Repository Layout](#-repository-layout)
@@ -354,28 +350,6 @@ flowchart LR
 
 ---
 
-## 🧠 What I Found Along the Way
-
-The useful part of a lab is what goes wrong. Each of these happened for real.
-
-| # | What happened | Cause | Fix |
-|---|---|---|---|
-| 1 | The first Terraform plan failed | The read-only identity could not write the first, empty state file | The setup script now creates that file, so the identity stays read-only |
-| 2 | The new project had SSH and RDP open to the internet | Google creates a `default` network with these rules | The setup script now deletes it |
-| 3 | AWS CloudShell did not open | AWS was still verifying the new account | Ran the discovery client on a laptop with a temporary login |
-| 4 | The discovery client rejected the service name `vm` | The installed version uses `ec2` and `rds` | Used the names of that version |
-| 5 | Migrate to Virtual Machines does not accept OIDC | It takes only an access key or a temporary login | A script gets the temporary login through OIDC |
-| 6 | **Test-Clone** was grey although the copy was finished | The target details were not set | Set the machine type, network and identity first |
-| 7 | A second test clone was refused with "already exists" | The first request had already created the server | Used the first one. A forgotten clone would block the cutover in the same way |
-| 8 | The migration source showed `FAILED` after a new login | The old login had expired, and the status was read too early | Checked again a few minutes later. A login lasts 12 hours at most |
-| 9 | The source connection profile was refused with "invalid argument" | The database name was missing | Added `postgres`, and the script now shows which field is wrong |
-| 10 | The AWS page timed out | The home internet address had changed, and the page allows only one | Updated the `MY_IP` secret and applied the stack again |
-| 11 | A database password was visible in copied terminal output | It was printed to the screen to be used once | Replaced it and disabled the old one |
-
-**The most useful lesson:** Terraform deletes only what it built. The migration services and scripts created more, so both clouds needed a separate check at the end.
-
----
-
 ## 💰 Cost
 
 These are estimates from the running hours, before tax. Real bills arrive a day or two later.
@@ -442,24 +416,6 @@ Terraform deletes only what it built. The migration services and scripts create 
 9. List what is left on both clouds, then unlink billing or delete the project.
 
 The servers, databases and VPN are billed by the hour, so do this soon after each session.
-
----
-
-## 🚧 Known Limitations
-
-These are lab choices, made to keep the cost low.
-
-| In this lab | In production |
-|---|---|
-| HTTP on one address, for one user | HTTPS with a load balancer, a certificate and Cloud Armor |
-| One server for each tier, in one zone | Two or more servers across zones |
-| Single-zone database, 1 day of backups on RDS | High availability, longer backups and tested restores |
-| Deletion protection off | On, with a final backup before the old side is deleted |
-| Small data, so the first copy is quick | Migration in groups, with test runs and a measured cutover time |
-| No approval step in the pipeline | Reviewed pull requests and an approval before apply |
-| Old environment deleted the same day | Kept for some days or weeks as a safety net |
-
-After the cutover, the page on Google Cloud was opened through a private IAP tunnel. A real move would also switch a public DNS name or a load balancer.
 
 ---
 
