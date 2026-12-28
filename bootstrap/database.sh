@@ -30,6 +30,11 @@ google() {
     -H "x-goog-user-project: ${PROJECT_ID}" -H "Content-Type: application/json" "${body[@]}"
 }
 
+# Turns a Google error into readable lines, with the field that caused it.
+explain() {
+  jq -r '.error | .message // "no details", (.details[]? | (.fieldViolations[]? | "  field \(.field): \(.description)"), (select(.reason) | "  reason: \(.reason) \(.metadata // {} | tojson)"), (select(.message) | "  \(.message)"))'
+}
+
 # Creates a secret with a new random password, only if it does not exist yet.
 new_secret() {
   if ! gcloud secrets describe "$1" >/dev/null 2>&1; then
@@ -108,17 +113,17 @@ print(f"SCRAM-SHA-256${rounds}:{b64(salt)}${b64(stored)}:{b64(server)}")')"
       done
       [ -n "$ca" ] || stop "The Amazon RDS certificate was not found."
       reply="$(jq -n --arg host "$address" --arg user "$DB_USER" --rawfile ca "$ca" --rawfile password <(secret dms-source-password) \
-        '{displayName: "AWS RDS orders", postgresql: {host: $host, port: 5432, username: $user, password: $password, ssl: {type: "SERVER_ONLY", caCertificate: $ca}}}' \
-        | google POST "${DMS}/projects/${PROJECT_ID}/locations/${REGION}/connectionProfiles?connectionProfileId=${PROFILE}")"
+        '{displayName: "aws-rds-orders", state: "CREATING", postgresql: {host: $host, port: 5432, username: $user, password: $password, ssl: {caCertificate: $ca}}}' \
+        | google POST "${DMS}/projects/${PROJECT_ID}/locations/${REGION}/connectionProfiles?connectionProfileId=${PROFILE}&requestId=$(cat /proc/sys/kernel/random/uuid)")"
       op="$(jq -r '.name // empty' <<<"$reply")"
-      [ -n "$op" ] || stop "$(jq -r '.error.message // "no details"' <<<"$reply")"
+      [ -n "$op" ] || stop "$(explain <<<"$reply")"
       for ((n = 0; n < 60; n++)); do
         reply="$(google GET "${DMS}/${op}")"
         [ "$(jq -r '.done // false' <<<"$reply")" = true ] && break
         sleep "${POLL_SECONDS:-5}"
       done
       [ "$(jq -r '.done // false' <<<"$reply")" = true ] || stop "The profile is taking longer than usual. Run the status command later."
-      ! jq -e '.error' >/dev/null <<<"$reply" || stop "$(jq -r '.error.message' <<<"$reply")"
+      ! jq -e '.error' >/dev/null <<<"$reply" || stop "$(explain <<<"$reply")"
       echo "    created: ${PROFILE}, host ${address}"
     fi
     echo
