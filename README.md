@@ -54,7 +54,7 @@ flowchart LR
 - [x] **2. AWS source:** the application running on AWS
 - [x] **3. Discover and assess:** Migration Center
 - [x] **4. Replicate the VMs:** and run a test clone
-- [ ] **5. Connect the clouds:** HA VPN with BGP
+- [x] **5. Connect the clouds:** HA VPN with BGP
 - [ ] **6. Replicate the database:** continuous replication to Cloud SQL
 - [ ] **7. Cut over:** database, VMs, then DNS
 - [ ] **8. Validate, rehearse a rollback, decommission**
@@ -89,6 +89,8 @@ terraform/gcp-landing-zone/  Google Cloud network, firewall, identities and DNS
 terraform/aws-source/        The source environment on AWS
 terraform/aws-vpn/           HA VPN between the two clouds
 bootstrap/check-vpn.sh       Checks the tunnels, routes and database path
+terraform/gcp-database/      Cloud SQL and its private connections
+bootstrap/database.sh        Prepares the database copy
 .github/workflows/           Plan, apply and destroy from GitHub Actions
 ```
 
@@ -110,7 +112,7 @@ To use this in your own accounts, change the project ID, repository name and own
 
 ## Clean up
 
-Run the same workflow with `destroy` and type the stack name to confirm. Destroy `aws-vpn` before `aws-source`. The AWS servers, database and VPN are billed by the hour, so destroy them after each session.
+Run the same workflow with `destroy` and type the stack name to confirm. Destroy `aws-vpn` before `aws-source`, and `gcp-database` before `gcp-landing-zone`. The AWS servers, database and VPN are billed by the hour, so destroy them after each session.
 
 ## Author
 

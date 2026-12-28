@@ -41,7 +41,8 @@ retry() {
 echo "1/6 APIs"
 gcloud services enable compute.googleapis.com dns.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
   sts.googleapis.com cloudresourcemanager.googleapis.com serviceusage.googleapis.com storage.googleapis.com \
-  logging.googleapis.com monitoring.googleapis.com iap.googleapis.com billingbudgets.googleapis.com
+  logging.googleapis.com monitoring.googleapis.com iap.googleapis.com billingbudgets.googleapis.com \
+  sqladmin.googleapis.com datamigration.googleapis.com servicedirectory.googleapis.com secretmanager.googleapis.com
 
 # Google adds a "default" network that allows SSH and RDP from the whole internet. Remove it if nothing uses it.
 if gcloud compute networks describe default >/dev/null 2>&1; then
@@ -64,7 +65,7 @@ gcloud storage buckets update "gs://${BUCKET}" --versioning >/dev/null
 
 # Terraform writes an empty state file the first time it uses a new state location. The plan identity
 # is read-only and cannot do that, so the empty files are created here. Existing state is never replaced.
-for stack in gcp-landing-zone aws-source aws-vpn; do
+for stack in gcp-landing-zone aws-source aws-vpn gcp-database; do
   state="gs://${BUCKET}/${stack}/default.tfstate"
   if gcloud storage objects describe "$state" >/dev/null 2>&1; then
     echo "    state for ${stack}: already there"
@@ -84,7 +85,8 @@ for sa in plan apply; do
 done
 
 retry gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:${PLAN_SA}" --role=roles/viewer --condition=None --quiet
-for role in roles/compute.networkAdmin roles/compute.securityAdmin roles/dns.admin roles/iam.serviceAccountAdmin; do
+for role in roles/compute.networkAdmin roles/compute.securityAdmin roles/dns.admin roles/iam.serviceAccountAdmin \
+  roles/cloudsql.admin roles/servicedirectory.editor; do
   retry gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:${APPLY_SA}" --role="$role" --condition=None --quiet
 done
 
