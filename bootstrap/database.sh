@@ -113,7 +113,7 @@ print(f"SCRAM-SHA-256${rounds}:{b64(salt)}${b64(stored)}:{b64(server)}")')"
       done
       [ -n "$ca" ] || stop "The Amazon RDS certificate was not found."
       reply="$(jq -n --arg host "$address" --arg user "$DB_USER" --rawfile ca "$ca" --rawfile password <(secret dms-source-password) \
-        '{displayName: "aws-rds-orders", state: "CREATING", postgresql: {host: $host, port: 5432, username: $user, password: $password, ssl: {caCertificate: $ca}}}' \
+        '{displayName: "aws-rds-orders", state: "CREATING", postgresql: {host: $host, port: 5432, database: "postgres", username: $user, password: $password, ssl: {caCertificate: $ca}}}' \
         | google POST "${DMS}/projects/${PROJECT_ID}/locations/${REGION}/connectionProfiles?connectionProfileId=${PROFILE}&requestId=$(cat /proc/sys/kernel/random/uuid)")"
       op="$(jq -r '.name // empty' <<<"$reply")"
       [ -n "$op" ] || stop "$(explain <<<"$reply")"
