@@ -17,6 +17,7 @@
 [![Data loss](https://img.shields.io/badge/Orders%20lost-0-brightgreen)](#-results)
 [![Downtime](https://img.shields.io/badge/Downtime-52%20minutes-blue)](#-cutover-timeline)
 [![Rollback](https://img.shields.io/badge/Rollback%20rehearsal-passed-brightgreen)](#-rollback-rehearsal)
+[![Medium](https://img.shields.io/badge/Medium-Read%20the%20article-000000?logo=medium&logoColor=white)](https://medium.com/@bikram23march/aws-to-gcp-migration-moving-a-live-3-tier-app-with-googles-own-tools-5edc50eadac3)
 
 ![Architecture: three tiers on AWS, the migration services in the middle, and three tiers on Google Cloud](docs/images/architecture.png)
 
@@ -25,6 +26,8 @@
 ---
 
 *A small orders application ran on AWS: a Linux web server, a Windows app server and a managed PostgreSQL database. This project moved all three to Google Cloud the way an enterprise would: discover, assess, replicate, test, cut over, validate, rehearse a rollback and decommission. Everything ran on real infrastructure in both clouds, and every step has a screenshot.*
+
+**Read the full story on Medium:** [AWS to GCP Migration: Moving a Live 3-Tier App With Google's Own Tools](https://medium.com/@bikram23march/aws-to-gcp-migration-moving-a-live-3-tier-app-with-googles-own-tools-5edc50eadac3)
 
 ---
 
