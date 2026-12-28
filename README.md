@@ -55,7 +55,7 @@ flowchart LR
 - [x] **3. Discover and assess:** Migration Center
 - [x] **4. Replicate the VMs:** and run a test clone
 - [x] **5. Connect the clouds:** HA VPN with BGP
-- [ ] **6. Replicate the database:** continuous replication to Cloud SQL
+- [x] **6. Replicate the database:** continuous replication to Cloud SQL
 - [ ] **7. Cut over:** database, VMs, then DNS
 - [ ] **8. Validate, rehearse a rollback, decommission**
 
@@ -91,6 +91,7 @@ terraform/aws-vpn/           HA VPN between the two clouds
 bootstrap/check-vpn.sh       Checks the tunnels, routes and database path
 terraform/gcp-database/      Cloud SQL and its private connections
 bootstrap/database.sh        Prepares the database copy
+bootstrap/cutover.sh         Checks, private names and final test for the cutover
 .github/workflows/           Plan, apply and destroy from GitHub Actions
 ```
 
