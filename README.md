@@ -660,7 +660,6 @@ The most important ones are below. Click a section to open it.
 ```text
 .
 ├── README.md                          # this page
-├── README-initial.md                  # the first, shorter README
 ├── .github/
 │   ├── workflows/terraform.yml        # check, plan, apply and destroy
 │   └── plan_summary.py                # short summary for the public log
