@@ -4,7 +4,7 @@
 
 **Moving a live three-tier application from AWS to Google Cloud with Google's own migration services**
 
-![Status](https://img.shields.io/badge/status-in%20progress-orange)
+![Status](https://img.shields.io/badge/status-completed-brightgreen)
 ![Terraform](https://img.shields.io/badge/Terraform-1.9-7B42BC?logo=terraform&logoColor=white)
 ![Google Cloud](https://img.shields.io/badge/Google%20Cloud-asia--south1-4285F4?logo=googlecloud&logoColor=white)
 ![AWS](https://img.shields.io/badge/AWS-ap--south--1-232F3E)
@@ -14,9 +14,30 @@
 
 ## What this project does
 
-A small orders application runs on AWS: a Linux web server, a Windows app server and a managed PostgreSQL database. This project moves all three to Google Cloud the way an enterprise would: discover, assess, replicate, test, cut over, validate, rehearse a rollback and decommission.
+A small orders application ran on AWS: a Linux web server, a Windows app server and a managed PostgreSQL database. This project moved all three to Google Cloud the way an enterprise would: discover, assess, replicate, test, cut over, validate, rehearse a rollback and decommission.
 
 The application page shows where each tier is running, so the move from AWS to Google Cloud is visible on screen.
+
+**Everything was destroyed after the demo.** This repository keeps the code and the screenshots.
+
+## Result
+
+| | 28 December 2026 |
+|---|---|
+| Downtime | 52 minutes |
+| Orders lost | 0 (208 before, 208 after, and the next one was 209) |
+| Changes to the application | None |
+| Public addresses on the migrated servers | None |
+| Rollback rehearsal | Old environment back in under 10 minutes |
+| Left running afterwards | Nothing |
+
+**Before, on AWS**
+
+![The application with all three tiers on AWS](docs/snapshots/aws/09-orders-placed-on-aws.png)
+
+**After, on Google Cloud**
+
+![The application with all three tiers on Google Cloud, with order 209](docs/snapshots/gcp/cutover/19-order-209-on-google-cloud.png)
 
 ## Architecture
 
@@ -57,14 +78,14 @@ flowchart LR
 - [x] **5. Connect the clouds:** HA VPN with BGP
 - [x] **6. Replicate the database:** continuous replication to Cloud SQL
 - [x] **7. Cut over:** database, VMs, then DNS
-- [ ] **8. Validate, rehearse a rollback, decommission**
+- [x] **8. Validate, rehearse a rollback, decommission**
 
 ## Security
 
 - **No stored cloud keys in the pipeline.** GitHub Actions uses Workload Identity Federation for Google Cloud and an OIDC role for AWS.
 - **Separate identities** for plan (read-only) and apply. Apply is trusted only from the `lab-apply` environment.
 - **No open SSH or RDP.** Administration goes through AWS Session Manager and Google Cloud IAP.
-- **Small public surface.** On AWS, only the web page accepts traffic from the internet, and only from one address. The Google Cloud VMs are planned with no external IP.
+- **Small public surface.** On AWS, only the web page accepts traffic from the internet, and only from one address. The Google Cloud VMs had no external IP.
 - **Firewall rules by identity.** On Google Cloud, rules target VM service accounts instead of network tags.
 - **Database passwords stay out of Terraform state.** RDS and the Windows VM create them and keep them in Secrets Manager.
 
@@ -92,6 +113,9 @@ bootstrap/check-vpn.sh       Checks the tunnels, routes and database path
 terraform/gcp-database/      Cloud SQL and its private connections
 bootstrap/database.sh        Prepares the database copy
 bootstrap/cutover.sh         Checks, private names and final test for the cutover
+bootstrap/aws-m2vm-role.yaml     AWS role for the server migration (CloudFormation)
+bootstrap/m2vm-aws.sh        Connects the server migration to AWS with no access key
+docs/snapshots/              Screenshots of every step, by cloud and tool
 .github/workflows/           Plan, apply and destroy from GitHub Actions
 ```
 
@@ -113,7 +137,19 @@ To use this in your own accounts, change the project ID, repository name and own
 
 ## Clean up
 
-Run the same workflow with `destroy` and type the stack name to confirm. Destroy `aws-vpn` before `aws-source`, and `gcp-database` before `gcp-landing-zone`. The AWS servers, database and VPN are billed by the hour, so destroy them after each session.
+Terraform deletes only what it built. The migration services and scripts create more, so the order matters:
+
+1. Finalize the server migrations, and stop the source servers.
+2. Destroy `aws-vpn`: run the workflow with `destroy` and type the stack name to confirm.
+3. Delete the database migration job, then its connection profile.
+4. Remove the two private names with `bash bootstrap/cutover.sh dns-remove`.
+5. Delete the migrated servers with their disks, then the Cloud SQL instance.
+6. Destroy `aws-source`, then `gcp-database`, then `gcp-landing-zone`.
+7. Delete the finalized migrations and the AWS source in Migrate to Virtual Machines.
+8. Delete both CloudFormation stacks and the GitHub identity provider on AWS.
+9. List what is left on both clouds, then unlink billing or delete the project.
+
+The servers, databases and VPN are billed by the hour, so do this soon after each session.
 
 ## Author
 
