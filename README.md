@@ -56,7 +56,7 @@ flowchart LR
 - [x] **4. Replicate the VMs:** and run a test clone
 - [x] **5. Connect the clouds:** HA VPN with BGP
 - [x] **6. Replicate the database:** continuous replication to Cloud SQL
-- [ ] **7. Cut over:** database, VMs, then DNS
+- [x] **7. Cut over:** database, VMs, then DNS
 - [ ] **8. Validate, rehearse a rollback, decommission**
 
 ## Security
